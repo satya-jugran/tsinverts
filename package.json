@@ -1,7 +1,7 @@
 {
   "name": "inverts",
   "version": "1.0.0",
-  "description": "Zero-metadata, pure-OOP, compile-time type-safe Dependency Injection framework built natively for TypeScript 7 with explicit lifecycle management.",
+  "description": "Dependency Injection framework built natively for TypeScript with explicit lifecycle management.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
