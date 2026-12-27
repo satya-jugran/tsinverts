@@ -1,0 +1,56 @@
+{
+  "name": "inverts",
+  "version": "1.0.0",
+  "description": "Zero-metadata, pure-OOP, compile-time type-safe Dependency Injection framework built natively for TypeScript 7 with explicit lifecycle management.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "typescript",
+    "typescript-7",
+    "dependency-injection",
+    "di",
+    "ioc",
+    "container",
+    "oop",
+    "zero-metadata",
+    "type-safe",
+    "disposable",
+    "explicit-resource-management"
+  ],
+  "scripts": {
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "build": "pnpm run clean && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:types": "vitest run --typecheck --typecheck.only",
+    "verify:pkg": "pnpm run build && publint && attw --pack . --profile esm-only",
+    "verify:examples": "node examples/basic-oop.ts && node examples/http-request-scopes.ts",
+    "verify": "pnpm run typecheck && pnpm run test:coverage && pnpm run test:types && pnpm run verify:pkg"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "publint": "^0.3.25",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
