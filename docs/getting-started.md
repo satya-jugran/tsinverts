@@ -1,23 +1,23 @@
 # Getting Started
 
-`inverts` is a zero-dependency, pure-ESM Dependency Injection library engineered for TypeScript 7. It requires **no decorators**, **no `emitDecoratorMetadata`**, and **no `reflect-metadata`**.
+`tsinverts` is a zero-dependency, pure-ESM Dependency Injection library engineered for TypeScript 7. It requires **no decorators**, **no `emitDecoratorMetadata`**, and **no `reflect-metadata`**.
 
 ## Installation
 
-Install `inverts` with whichever package manager your project uses:
+Install `tsinverts` with whichever package manager your project uses:
 
 ```bash
-npm install inverts
-pnpm add inverts
-yarn add inverts
-bun add inverts
+npm install tsinverts
+pnpm add tsinverts
+yarn add tsinverts
+bun add tsinverts
 ```
 
-Deno consumers can import directly via `npm:inverts`.
+Deno consumers can import directly via `npm:tsinverts`.
 
 ## TypeScript 7 Configuration
 
-`inverts` works out of the box with TypeScript 7's strict defaults, including `erasableSyntaxOnly` and `isolatedDeclarations`:
+`tsinverts` works out of the box with TypeScript 7's strict defaults, including `erasableSyntaxOnly` and `isolatedDeclarations`:
 
 ```json
 {
@@ -34,7 +34,7 @@ Deno consumers can import directly via `npm:inverts`.
 
 ## Your First Composition Root
 
-1. **Write plain domain classes** without importing `inverts`:
+1. **Write plain domain classes** without importing `tsinverts`:
 
 ```ts
 export interface Greeter {
@@ -57,7 +57,7 @@ export class FormalGreeter implements Greeter {
 2. **Declare typed tokens** at your composition root:
 
 ```ts
-import { Token } from "inverts";
+import { Token } from "tsinverts";
 import type { Greeter } from "./greeter.js";
 
 export const PrefixToken = Token.create<string>("GreetingPrefix");
@@ -67,7 +67,7 @@ export const GreeterToken = Token.create<Greeter>("Greeter");
 3. **Register, validate, and resolve**:
 
 ```ts
-import { ContainerBuilder } from "inverts";
+import { ContainerBuilder } from "tsinverts";
 import { FormalGreeter } from "./greeter.js";
 import { GreeterToken, PrefixToken } from "./tokens.js";
 

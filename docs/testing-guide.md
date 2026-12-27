@@ -1,6 +1,6 @@
 # Testing Guide
 
-Because `inverts` keeps your domain classes free of framework imports, unit tests and integration tests remain simple and fast.
+Because `tsinverts` keeps your domain classes free of framework imports, unit tests and integration tests remain simple and fast.
 
 ## 1. Pure Unit Tests (No Container Needed)
 

@@ -2,7 +2,7 @@
 
 ## Lifetimes
 
-`inverts` provides three explicit lifetimes via the `Lifetime` constant (or fluent shortcuts `.asSingleton()`, `.asScoped()`, `.asTransient()`):
+`tsinverts` provides three explicit lifetimes via the `Lifetime` constant (or fluent shortcuts `.asSingleton()`, `.asScoped()`, `.asTransient()`):
 
 | Lifetime | Caching Boundary | Disposal Owner | Typical Use Case |
 | :--- | :--- | :--- | :--- |
@@ -12,11 +12,11 @@
 
 ### Transient Ownership & Singleton Safety
 - Disposable `Transient` instances are **tracked and disposed by default** by the resolving `Scope`. Call `.ownedByContainer(false)` when the caller intentionally assumes disposal responsibility.
-- When a `Singleton` creates a `Transient` dependency during its first resolution (even if triggered inside a request scope), `inverts` tracks that `Transient` on the **root `Container`** so closing the request scope never prematurely disposes a singleton's dependency.
+- When a `Singleton` creates a `Transient` dependency during its first resolution (even if triggered inside a request scope), `tsinverts` tracks that `Transient` on the **root `Container`** so closing the request scope never prematurely disposes a singleton's dependency.
 
 ## Captive Dependency Prevention
 
-A **captive dependency** occurs when a longer-lived service (`Singleton`) retains a shorter-lived service (`Scoped`). `inverts` rejects captive dependencies both **at startup during `build()`** and **at runtime** (including dynamic factories), across:
+A **captive dependency** occurs when a longer-lived service (`Singleton`) retains a shorter-lived service (`Scoped`). `tsinverts` rejects captive dependencies both **at startup during `build()`** and **at runtime** (including dynamic factories), across:
 - Direct edges (`Singleton -> Scoped`)
 - Transitive chains (`Singleton -> Transient -> Scoped`)
 - Aliases and decorators (`Singleton -> Alias -> Scoped`)
@@ -41,7 +41,7 @@ async function handleRequest() {
 
 ### How Resources Are Disposed
 
-1. **Standard Protocols**: Any container-owned instance implementing `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` is automatically tracked—no `inverts` import required in your domain classes.
+1. **Standard Protocols**: Any container-owned instance implementing `[Symbol.dispose]()` or `[Symbol.asyncDispose]()` is automatically tracked—no `tsinverts` import required in your domain classes.
 2. **External Teardown Hooks (`.onDispose`)**: For third-party libraries that don't implement `Symbol.dispose` (e.g. a database pool with `.end()`), attach a teardown callback at registration:
    ```ts
    builder

@@ -1,5 +1,5 @@
 /**
- * Service lifetime policies supported by `inverts`.
+ * Service lifetime policies supported by `tsinverts`.
  *
  * Implemented as a frozen `as const` object instead of a TypeScript `enum`
  * to maintain 100% compatibility with TypeScript 7 `erasableSyntaxOnly`.

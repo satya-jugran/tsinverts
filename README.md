@@ -1,12 +1,12 @@
-# `inverts`
+# `tsinverts`
 
 **Zero-metadata, pure-OOP, compile-time type-safe Dependency Injection built natively for TypeScript 7.**
 
-`inverts` lets you write clean, framework-free domain classes with standard TypeScript constructors—no `experimentalDecorators`, no `emitDecoratorMetadata`, no `reflect-metadata`, and zero runtime dependencies.
+`tsinverts` lets you write clean, framework-free domain classes with standard TypeScript constructors—no `experimentalDecorators`, no `emitDecoratorMetadata`, no `reflect-metadata`, and zero runtime dependencies.
 
 ## Highlights
 
-- **Zero Decorator Pollution**: Domain classes never import `inverts`. Wire everything cleanly at the Composition Root.
+- **Zero Decorator Pollution**: Domain classes never import `tsinverts`. Wire everything cleanly at the Composition Root.
 - **Compile-Time Token & Constructor Safety**: `toClass(Ctor, deps)` verifies every constructor parameter's count, order, and assignability at compile time—including inherited constructors and Liskov Substitution (`Token<Derived>` → `Base` / `Interface`).
 - **Drift-Free Tuple Factories**: `toFactory((cfg, log) => ..., [ConfigToken, LoggerToken])` infers callback parameter types directly from the dependency tuple.
 - **Seamless OOP Polymorphism**: Uniform `Token<T>` across interfaces, abstract classes (instantiation blocked at compile time), base/derived classes, covariant `toAlias`, multi-bindings (`bindMany`), and stackable per-token `decorate`.
@@ -19,21 +19,21 @@
 Works with any package manager (`npm`, `pnpm`, `yarn`, `bun`, or `deno`):
 
 ```bash
-npm install inverts
+npm install tsinverts
 # or
-pnpm add inverts
+pnpm add tsinverts
 # or
-yarn add inverts
+yarn add tsinverts
 # or
-bun add inverts
+bun add tsinverts
 ```
 
 ## Quick Example
 
 ```ts
-import { ContainerBuilder, ServiceModule, Token } from "inverts";
+import { ContainerBuilder, ServiceModule, Token } from "tsinverts";
 
-// 1. Domain layer — plain TypeScript, zero inverts imports
+// 1. Domain layer — plain TypeScript, zero tsinverts imports
 interface Logger {
   info(message: string): void;
 }

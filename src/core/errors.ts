@@ -2,7 +2,7 @@ import type { LifetimeValue } from "./lifetime.js";
 import type { Token } from "./token.js";
 
 /**
- * Base class for all errors thrown by `inverts`.
+ * Base class for all errors thrown by `tsinverts`.
  */
 export class DiError extends Error {
   /** Machine-readable error code identifying the failure category. */

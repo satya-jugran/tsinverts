@@ -1,4 +1,4 @@
-import { ContainerBuilder, Token } from "inverts";
+import { ContainerBuilder, Token } from "tsinverts";
 
 interface RequestContext {
   readonly requestId: string;

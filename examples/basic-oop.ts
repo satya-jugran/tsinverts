@@ -1,6 +1,6 @@
-import { ContainerBuilder, ServiceModule, Token } from "inverts";
+import { ContainerBuilder, ServiceModule, Token } from "tsinverts";
 
-// --- Domain Layer (zero inverts imports in real apps) ---
+// --- Domain Layer (zero tsinverts imports in real apps) ---
 
 interface Logger {
   info(message: string): void;

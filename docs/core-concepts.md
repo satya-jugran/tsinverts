@@ -2,10 +2,10 @@
 
 ## Typed Tokens (`Token<T>`)
 
-Every dependency in `inverts` is identified by a strongly typed `Token<T>` value object backed by a unique `Symbol`:
+Every dependency in `tsinverts` is identified by a strongly typed `Token<T>` value object backed by a unique `Symbol`:
 
 ```ts
-import { Token } from "inverts";
+import { Token } from "tsinverts";
 
 const HostToken = Token.create<string>("DbHost");
 const UserToken = Token.create<string>("DbUser");
@@ -83,7 +83,7 @@ builder.bind(PaymentGatewayToken).toAlias(StripeToken); // shares the exact same
 
 ## Seamless OOP Polymorphism
 
-`inverts` handles interfaces, abstract classes, base classes, and derived classes through one uniform `Token<T>` primitive with strict Liskov Substitution (LSP):
+`tsinverts` handles interfaces, abstract classes, base classes, and derived classes through one uniform `Token<T>` primitive with strict Liskov Substitution (LSP):
 
 - **Interfaces**: `Token.create<UserRepository>("UserRepository")` binds to any implementing concrete class.
 - **Abstract classes**: `Token.create<PaymentGateway>("PaymentGateway")` binds to concrete subclasses. Passing an `abstract class` to `.toClass(...)` is a **compile-time error**.
@@ -98,7 +98,7 @@ builder.bind(PaymentGatewayToken).toAlias(StripeToken); // shares the exact same
 Organize bindings by bounded context using `ServiceModule` subclasses:
 
 ```ts
-import { ServiceModule, type ContainerBuilder } from "inverts";
+import { ServiceModule, type ContainerBuilder } from "tsinverts";
 
 export class BillingModule extends ServiceModule {
   override configure(builder: ContainerBuilder): void {

@@ -1,8 +1,16 @@
 {
-  "name": "inverts",
+  "name": "tsinverts",
   "version": "1.0.0",
   "description": "Dependency Injection framework built natively for TypeScript with explicit lifecycle management.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/satya-jugran/inverts.git"
+  },
+  "homepage": "https://github.com/satya-jugran/inverts#readme",
+  "bugs": {
+    "url": "https://github.com/satya-jugran/inverts/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "types": "./dist/index.d.ts",
@@ -43,7 +51,8 @@
     "test:types": "vitest run --typecheck --typecheck.only",
     "verify:pkg": "pnpm run build && publint && attw --pack . --profile esm-only",
     "verify:examples": "node examples/basic-oop.ts && node examples/http-request-scopes.ts",
-    "verify": "pnpm run typecheck && pnpm run test:coverage && pnpm run test:types && pnpm run verify:pkg"
+    "verify": "pnpm run typecheck && pnpm run test:coverage && pnpm run test:types && pnpm run verify:pkg",
+    "prepublishOnly": "pnpm run verify"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.6",
