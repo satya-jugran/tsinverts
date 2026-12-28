@@ -8,6 +8,7 @@ import {
 import { Lifetime } from "../core/lifetime.js";
 import type { Token } from "../core/token.js";
 import type { BindingDefinition } from "../registration/binding.js";
+import { ScopeFactoryToken } from "../resolution/scope-factory.js";
 
 /**
  * Result produced by {@link DependencyGraphValidator.validate} and
@@ -59,6 +60,9 @@ export class DependencyGraphValidator {
       for (const binding of list) {
         for (const dep of binding.provider.dependencies) {
           if (dep.kind === "optional" || dep.kind === "many") {
+            continue;
+          }
+          if (dep.token.id === ScopeFactoryToken.id) {
             continue;
           }
           if (!bindingsByToken.has(dep.token.id)) {

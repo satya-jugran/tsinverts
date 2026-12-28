@@ -15,6 +15,13 @@ export class ScopeConfigurator {
   }
 
   /**
+   * Returns `true` if `token` was declared with `ContainerBuilder.bindExternal()`.
+   */
+  hasExternal(token: Token<unknown>): boolean {
+    return this.#registry.isExternal(token);
+  }
+
+  /**
    * Supplies the runtime value for an external token declared via `bindExternal()`.
    *
    * Uses `NoInfer<T>` so the value type is strictly checked against the token's
@@ -30,6 +37,19 @@ export class ScopeConfigurator {
     }
     this.#values.set(token.id, value);
     return this;
+  }
+
+  /**
+   * Supplies the runtime value for `token` if and only if it was declared with
+   * `bindExternal()`. Returns `true` when provided, or `false` if `token` is not
+   * an external binding (without throwing).
+   */
+  tryProvide<T>(token: Token<T>, value: NoInfer<T>): boolean {
+    if (!this.#registry.isExternal(token)) {
+      return false;
+    }
+    this.#values.set(token.id, value);
+    return true;
   }
 
   /**

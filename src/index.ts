@@ -37,6 +37,7 @@ export {
   DuplicateBindingError,
   ExternalBindingNotProvidedError,
   InvalidBindingError,
+  ScopedResolutionError,
 } from "./core/errors.js";
 
 // Providers & Strategies
@@ -62,6 +63,7 @@ export { isAsyncDisposable, isPromiseLike, isSyncDisposable } from "./lifecycle/
 export {
   DisposalTracker,
   disposeResourcesLifoAsync,
+  disposeResourcesLifoSync,
   type TrackedResource,
 } from "./lifecycle/disposal-tracker.js";
 export {
@@ -98,6 +100,7 @@ export {
 export { ResolutionContext } from "./resolution/resolution-context.js";
 export { Scope, type ScopeConfigureCallback } from "./resolution/scope.js";
 export { ScopeConfigurator } from "./resolution/scope-configurator.js";
+export { ScopeFactoryToken, type ScopeFactory } from "./resolution/scope-factory.js";
 
 // Diagnostics & Graph Validation
 export {

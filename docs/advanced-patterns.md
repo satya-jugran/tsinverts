@@ -18,9 +18,33 @@ await using scope = container.createScope((s) => {
 
 - External slots participate in startup graph validation (so a `Singleton` depending on a scoped external slot is caught at `build()`).
 - Child scopes inherit ancestor external values and may shadow them locally.
+- **Decorated `Scoped` external slots (strict per-scope rule):** When a `bindExternal().asScoped()` token is decorated, raw external values still inherit from ancestor scopes (and any raw `onDispose` hook still runs once on the providing scope), while the **decorated wrapper is always resolved, cached, and disposed per resolving `Scope`** — never shared from a parent scope or cached on the root `Container`. This guarantees zero cross-scope state leakage even when decorators depend on `Scoped` services or opaque `toDynamicFactory()` providers.
 - Resolving an unprovided external slot throws `ExternalBindingNotProvidedError` (while `Token.optional(ExternalToken)` cleanly resolves to `undefined`).
-- Passing a non-external token to `s.provide(...)` throws `InvalidBindingError`.
+- Passing a non-external token to `s.provide(...)` throws `InvalidBindingError`; use `s.tryProvide(token, value)` or `s.hasExternal(token)` when wiring generic middleware/request-scope helpers.
 - Root `Singleton` external slots can be provided via `builder.build({ configureRoot: (s) => s.provide(EnvToken, env) })`.
+
+## Built-in `ScopeFactoryToken` & Idempotent Module Defaults (`tryBind`)
+
+Singletons such as HTTP adapters, message consumers, or background workers can inject `ScopeFactoryToken` directly without registering it manually (and `ScopeFactoryToken` also supports `decorate*()`, `toAlias()`, and `override()`):
+
+```ts
+import { ScopeFactoryToken, type ScopeFactory } from "tsinverts";
+
+class WorkerHost {
+  readonly #scopes: ScopeFactory;
+  constructor(scopes: ScopeFactory) {
+    this.#scopes = scopes;
+  }
+  async handleJob(ctx: RequestContext): Promise<void> {
+    await using scope = this.#scopes.createScope((s) => {
+      s.tryProvide(RequestContextToken, ctx);
+    });
+    // resolve scoped handlers...
+  }
+}
+```
+
+Shared `ServiceModule`s can register safe defaults using `builder.tryBind(token)` and `builder.tryBindExternal(token)`. Across modules using `tryBind`, registration is order-independent (first registration wins), and application-level `bind()` calls registered *before* a default module are preserved without throwing `DuplicateBindingError`. Calling `bind()` *after* a module already bound the token still throws `DuplicateBindingError` — register app bindings first or use `override()`.
 
 ## Per-Token OOP Decoration (`decorate` / `decorateFactory`)
 

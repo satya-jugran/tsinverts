@@ -23,6 +23,10 @@ import type { ProviderStrategy } from "../providers/provider-strategy.js";
 import { Container } from "../resolution/container.js";
 import type { ResolutionInterceptor } from "../resolution/interceptor.js";
 import { ScopeConfigurator } from "../resolution/scope-configurator.js";
+import {
+  IntrinsicScopeFactoryProvider,
+  ScopeFactoryToken,
+} from "../resolution/scope-factory.js";
 import type { ScopeConfigureCallback } from "../resolution/scope.js";
 import { BindingDefinition } from "./binding.js";
 import {
@@ -63,6 +67,49 @@ export class ContainerBuilder {
   readonly #decoratorsByToken: Map<symbol, PendingDecorator[]> = new Map();
   readonly #interceptors: ResolutionInterceptor[] = [];
   readonly #validator: DependencyGraphValidator = new DependencyGraphValidator();
+
+  /**
+   * Returns `true` if at least one binding (single, multi, or external) has already
+   * been registered for `token` on this builder.
+   */
+  has(token: Token<unknown>): boolean {
+    const existing = this.#draftsByToken.get(token.id);
+    return existing !== undefined && existing.length > 0;
+  }
+
+  /**
+   * Registers a single primary binding for `token` if and only if `token` is not
+   * already registered. When `token` already has a binding, returns a fluent no-op
+   * builder that preserves the existing binding without throwing.
+   */
+  tryBind<T>(token: Token<T>): BindingBuilder<T, this> {
+    if (this.has(token)) {
+      const detachedDraft: MutableBindingDraft<T> = {
+        token,
+        provider: undefined,
+        lifetime: Lifetime.Transient,
+        explicitLifetime: false,
+        ownedByContainer: true,
+        disposeHook: undefined,
+        isMulti: false,
+        isExternal: false,
+      };
+      return new BindingBuilder<T, this>(detachedDraft, this);
+    }
+    return this.bind(token);
+  }
+
+  /**
+   * Declares an external runtime slot for `token` if and only if `token` is not
+   * already registered. When `token` already has a binding, returns a fluent no-op
+   * builder that preserves the existing binding without throwing.
+   */
+  tryBindExternal<T>(token: Token<T>): ExternalBindingBuilder<T, this> {
+    if (this.has(token)) {
+      return new ExternalBindingBuilder<T, this>(createExternalDraft(token), this);
+    }
+    return this.bindExternal(token);
+  }
 
   /**
    * Registers a single primary binding for `token`.
@@ -305,6 +352,7 @@ export class ContainerBuilder {
       registry,
       Object.freeze([...this.#interceptors]),
       rootConfigurator.buildValues(),
+      options?.allowScopedOnRoot ?? false,
     );
   }
 
@@ -350,13 +398,29 @@ export class ContainerBuilder {
 
     // Apply stacked decorators per token (order-independent with respect to bind())
     for (const [tokenId, decorators] of this.#decoratorsByToken.entries()) {
-      const targetList = resolvedMap.get(tokenId);
+      let targetList = resolvedMap.get(tokenId);
       const firstDecorator = decorators[0];
       if (targetList === undefined || targetList.length === 0) {
-        if (firstDecorator !== undefined) {
-          throw new BindingNotFoundError(firstDecorator.token);
+        if (tokenId === ScopeFactoryToken.id) {
+          targetList = [
+            new BindingDefinition<unknown>({
+              token: ScopeFactoryToken,
+              provider: new IntrinsicScopeFactoryProvider(),
+              lifetime: Lifetime.Singleton,
+              explicitLifetime: true,
+              ownedByContainer: false,
+              disposeHook: undefined,
+              isMulti: false,
+              isExternal: false,
+              decoratorCount: 0,
+            }),
+          ];
+        } else {
+          if (firstDecorator !== undefined) {
+            throw new BindingNotFoundError(firstDecorator.token);
+          }
+          continue;
         }
-        continue;
       }
 
       const wrappedList = targetList.map((binding) => {
@@ -391,7 +455,7 @@ export class ContainerBuilder {
 
     const list = rawMap.get(target.id);
     if (list === undefined || list.length === 0) {
-      return undefined;
+      return target.id === ScopeFactoryToken.id ? Lifetime.Singleton : undefined;
     }
     const primary = list[list.length - 1];
     if (primary === undefined) {

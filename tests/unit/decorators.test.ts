@@ -198,9 +198,15 @@ describe("Per-Token OOP Service Decoration", () => {
       parent.resolve(ValueToken);
       parent.resolve(PassThroughHooked);
 
-      // Child inherits parent's single decorated external wrapper without duplicating it
+      // Confirmed v1.1.0 strict per-scope rule: child scope inherits parent's raw external
+      // value and caches/disposes its own decorated wrapper (preventing cross-scope leaks
+      // through Scoped or dynamic-factory decorator deps), while parent still owns rawOwnedExt.
       using child = parent.createScope();
-      expect(child.resolve(OwnedExt)).toBe(parentOwned);
+      const childOwned = child.resolve(OwnedExt);
+      expect(childOwned).not.toBe(parentOwned);
+      expect(childOwned).toBeInstanceOf(DisposableWrapper);
+      expect(childOwned.label).toBe("wrap(raw-owned-ext)");
+      expect(child.resolve(OwnedExt)).toBe(childOwned);
 
       // Shadowing child gets its own decorated wrapper around the shadow value
       using shadow = parent.createScope((s) => s.provide(OwnedExt, rawShadowExt));
@@ -212,15 +218,17 @@ describe("Per-Token OOP Service Decoration", () => {
     await container.disposeAsync();
 
     // 1. Shadow child disposes its wrapper + its ext-hook once
-    // 2. Parent disposes:
+    // 2. Inheriting child disposes ONLY its own wrapper (NOT rawOwnedExt!)
+    // 3. Parent disposes:
     //    - custom-hook:hooked (NOT dropped in favor of symbol-dispose:hooked!)
     //    - wrap(unowned-transient) (caller's unowned-transient NOT disposed!)
     //    - wrap(raw-unowned-ext) (caller's raw-unowned-ext NOT disposed!)
     //    - wrap(raw-owned-ext) then ext-hook:raw-owned-ext ONCE!
-    // 3. rawValue (toValue) NOT disposed!
+    // 4. rawValue (toValue) NOT disposed!
     expect(events).toEqual([
       "symbol-dispose:wrap(raw-shadow-ext)",
       "ext-hook:raw-shadow-ext",
+      "symbol-dispose:wrap(raw-owned-ext)",
       "custom-hook:hooked",
       "symbol-dispose:wrap(unowned-transient)",
       "symbol-dispose:wrap(raw-unowned-ext)",

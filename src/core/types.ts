@@ -113,6 +113,12 @@ export interface BuildOptions {
    * `build()` and throws on missing bindings, cycles, or captive dependencies.
    */
   readonly validateOnBuild?: boolean | undefined;
+  /**
+   * When `false` (default), resolving a `Scoped` binding directly from the root
+   * {@link Container} throws {@link ScopedResolutionError} to prevent accidentally
+   * caching request-scoped services as global singletons.
+   */
+  readonly allowScopedOnRoot?: boolean | undefined;
 }
 
 /**

@@ -17,8 +17,9 @@ export class Container extends Scope {
     registry: BindingRegistry,
     interceptors: readonly ResolutionInterceptor[],
     rootExternalValues: ReadonlyMap<symbol, unknown> = new Map(),
+    allowScopedOnRoot: boolean = false,
   ) {
-    super(registry, interceptors, undefined, rootExternalValues);
+    super(registry, interceptors, undefined, rootExternalValues, allowScopedOnRoot);
   }
 
   /**

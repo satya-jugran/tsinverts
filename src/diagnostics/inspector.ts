@@ -4,6 +4,7 @@ import type {
   GraphNodeSnapshot,
 } from "../core/types.js";
 import type { BindingRegistry } from "../registration/binding-registry.js";
+import { ScopeFactoryToken } from "../resolution/scope-factory.js";
 
 interface InternalEdgeMeta {
   readonly targetTokenId: symbol;
@@ -121,7 +122,9 @@ export class ContainerInspector {
             unboundIdx += 1;
             unboundNodeIds.set(edge.targetTokenId, toId);
             const safeTarget = edge.targetTokenName.replaceAll('"', "'");
-            lines.push(`  ${toId}["${safeTarget} (unbound)"]`);
+            const suffix =
+              edge.targetTokenId === ScopeFactoryToken.id ? "singleton, built-in" : "unbound";
+            lines.push(`  ${toId}["${safeTarget} (${suffix})"]`);
           }
           lines.push(ContainerInspector.#formatEdge(fromId, toId, edge.kind));
           continue;

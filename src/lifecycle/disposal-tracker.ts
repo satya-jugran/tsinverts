@@ -11,6 +11,104 @@ export interface TrackedResource {
 }
 
 /**
+ * Disposes a list of standalone resources synchronously in strict LIFO order.
+ *
+ * If an `onDispose` hook returns a Promise or an `AsyncDisposable`-only resource
+ * is encountered, its async teardown is still initiated (with rejections guarded
+ * against unhandled rejection crashes) and an {@link AsyncDisposalRequiredError}
+ * is raised once all remaining resources have been processed.
+ */
+export function disposeResourcesLifoSync(
+  resources: readonly TrackedResource[],
+): void {
+  const errors: unknown[] = [];
+
+  for (let i = resources.length - 1; i >= 0; i -= 1) {
+    const entry = resources[i];
+    if (entry === undefined) {
+      continue;
+    }
+    try {
+      if (entry.hook !== undefined) {
+        const result = entry.hook(entry.instance);
+        if (isPromiseLike(result)) {
+          // Prevent unhandled rejection crashes when an async hook rejects during sync dispose
+          Promise.resolve(result).catch(() => {});
+          errors.push(
+            new AsyncDisposalRequiredError(
+              "An onDispose hook returned a Promise during synchronous dispose(). Use disposeAsync() or `await using` instead.",
+            ),
+          );
+        }
+      } else if (isSyncDisposable(entry.instance)) {
+        entry.instance[Symbol.dispose]();
+      } else if (isAsyncDisposable(entry.instance)) {
+        const result = entry.instance[Symbol.asyncDispose]();
+        // Prevent unhandled rejection crashes when async cleanup runs during synchronous dispose
+        Promise.resolve(result).catch(() => {});
+        errors.push(
+          new AsyncDisposalRequiredError(
+            "Encountered an AsyncDisposable resource during synchronous dispose(). Use disposeResourcesLifoAsync() or `await using` instead.",
+          ),
+        );
+      }
+    } catch (error: unknown) {
+      errors.push(error);
+    }
+  }
+
+  if (errors.length === 1) {
+    throw errors[0];
+  }
+  if (errors.length > 1) {
+    throw new AggregateError(
+      errors,
+      `${errors.length} errors occurred while disposing resources.`,
+    );
+  }
+}
+
+/**
+ * Unwinds intermediate resources created during a failed synchronous resolution in
+ * LIFO order without throwing (preserving the original creation error).
+ *
+ * Sync disposables run immediately; async disposables / async hooks are initiated
+ * immediately and returned as a single settled completion promise (if any) so
+ * `Scope.disposeAsync()` can await their completion deterministically.
+ */
+export function unwindResourcesLifoSync(
+  resources: readonly TrackedResource[],
+): Promise<void> | undefined {
+  const pendingAsync: Promise<unknown>[] = [];
+
+  for (let i = resources.length - 1; i >= 0; i -= 1) {
+    const entry = resources[i];
+    if (entry === undefined) {
+      continue;
+    }
+    try {
+      if (entry.hook !== undefined) {
+        const result = entry.hook(entry.instance);
+        if (isPromiseLike(result)) {
+          pendingAsync.push(Promise.resolve(result).catch(() => {}));
+        }
+      } else if (isSyncDisposable(entry.instance)) {
+        entry.instance[Symbol.dispose]();
+      } else if (isAsyncDisposable(entry.instance)) {
+        pendingAsync.push(Promise.resolve(entry.instance[Symbol.asyncDispose]()).catch(() => {}));
+      }
+    } catch {
+      // Preserve original creation error while ensuring remaining resources are released
+    }
+  }
+
+  if (pendingAsync.length === 0) {
+    return undefined;
+  }
+  return Promise.all(pendingAsync).then(() => undefined);
+}
+
+/**
  * Disposes a list of standalone resources asynchronously in strict LIFO order.
  * Used to immediately clean up late-settling async resources when a scope is
  * disposed mid-flight.
@@ -120,34 +218,7 @@ export class DisposalTracker {
     }
 
     const entries = this.#drain();
-    const errors: unknown[] = [];
-
-    for (let i = entries.length - 1; i >= 0; i -= 1) {
-      const entry = entries[i];
-      if (entry === undefined) {
-        continue;
-      }
-      try {
-        if (entry.hook !== undefined) {
-          const result = entry.hook(entry.instance);
-          if (isPromiseLike(result)) {
-            // Prevent unhandled rejection crashes when an async hook rejects during sync dispose
-            Promise.resolve(result).catch(() => {});
-            errors.push(
-              new AsyncDisposalRequiredError(
-                "An onDispose hook returned a Promise during synchronous dispose(). Use disposeAsync() or `await using` instead.",
-              ),
-            );
-          }
-        } else if (isSyncDisposable(entry.instance)) {
-          entry.instance[Symbol.dispose]();
-        }
-      } catch (error: unknown) {
-        errors.push(error);
-      }
-    }
-
-    this.#rethrowErrors(errors);
+    disposeResourcesLifoSync(entries);
   }
 
   /**
@@ -165,17 +236,5 @@ export class DisposalTracker {
     const entries = this.#resources.splice(0, this.#resources.length);
     this.#trackedInstances.clear();
     return entries;
-  }
-
-  #rethrowErrors(errors: readonly unknown[]): void {
-    if (errors.length === 1) {
-      throw errors[0];
-    }
-    if (errors.length > 1) {
-      throw new AggregateError(
-        errors,
-        `${errors.length} errors occurred while disposing tracked resources.`,
-      );
-    }
   }
 }

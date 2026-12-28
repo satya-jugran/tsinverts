@@ -1,6 +1,6 @@
 {
   "name": "tsinverts",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Dependency Injection framework built natively for TypeScript with explicit lifecycle management.",
   "license": "MIT",
   "repository": {
@@ -15,7 +15,7 @@
   "sideEffects": false,
   "types": "./dist/index.d.ts",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.0.0"
   },
   "exports": {
     ".": {
@@ -25,6 +25,7 @@
   },
   "files": [
     "dist",
+    "src",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"

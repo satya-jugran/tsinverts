@@ -41,6 +41,22 @@ export class ResolutionContext {
   }
 
   /**
+   * Derives a post-construction {@link ResolutionContext} with an empty cycle
+   * stack while preserving any active `Singleton` captive-dependency guard
+   * inherited by this context (including across `Transient` intermediates).
+   */
+  toRetainedResolverContext(): ResolutionContext {
+    if (this.#activeSingleton === undefined) {
+      return ResolutionContext.empty();
+    }
+    return new ResolutionContext(
+      [this.#activeSingleton.token],
+      new Set<symbol>(),
+      { token: this.#activeSingleton.token, stackIndex: 0 },
+    );
+  }
+
+  /**
    * Current resolution stack snapshot (from root requested token to active dependency).
    */
   get path(): readonly Token<unknown>[] {

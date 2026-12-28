@@ -19,9 +19,12 @@
 ## Registration & Composition
 
 ### `ContainerBuilder`
+- `has(token: Token<unknown>): boolean` — Returns `true` if `token` already has any binding registered.
 - `bind<T>(token: Token<T>): BindingBuilder<T, this>` — Registers a single primary binding.
+- `tryBind<T>(token: Token<T>): BindingBuilder<T, this>` — Registers a single primary binding only if `token` is not yet bound (fluent no-op otherwise).
 - `bindMany<T>(token: Token<T>): BindingBuilder<T, this>` — Appends a multi-binding entry.
 - `bindExternal<T>(token: Token<T>): ExternalBindingBuilder<T, this>` — Declares a per-scope runtime slot.
+- `tryBindExternal<T>(token: Token<T>): ExternalBindingBuilder<T, this>` — Declares an external runtime slot only if `token` is not yet bound.
 - `override<T>(token: Token<T>): BindingBuilder<T, this>` — Replaces existing binding(s) and clears decorators for `token`.
 - `decorate<T, TCtor>(token, ctor, extraDeps?): this` — Wraps `token` with a compile-time verified OOP decorator class.
 - `decorateFactory<T, TDeps>(token, factory, extraDeps?): this` — Wraps `token` with a tuple-inferred sync factory.
@@ -79,7 +82,13 @@
 - `inspect(): ContainerGraphSnapshot` — Returns immutable graph metadata plus `toMermaid(): string`.
 
 ### `ScopeConfigurator`
+- `hasExternal(token: Token<unknown>): boolean`
 - `provide<T>(token: Token<T>, value: NoInfer<T>): this`
+- `tryProvide<T>(token: Token<T>, value: NoInfer<T>): boolean`
+
+### `ScopeFactory` & `ScopeFactoryToken`
+- `ScopeFactory`: `{ createScope(configure?: ScopeConfigureCallback): Scope }`
+- `ScopeFactoryToken`: Built-in `Singleton` `Token<ScopeFactory>` automatically resolvable from any `Container` or `Scope` (safe to inject into `Singleton` services; supports `decorate*()`, `toAlias()`, and `override(ScopeFactoryToken)`).
 
 ---
 
@@ -98,4 +107,5 @@ Every error extends `DiError` and exposes a machine-readable `.code`:
 | `AsyncDisposalRequiredError` | `ASYNC_DISPOSAL_REQUIRED` | Calling sync `dispose()` with async-only disposables tracked |
 | `ExternalBindingNotProvidedError` | `EXTERNAL_BINDING_NOT_PROVIDED` | Resolving an external slot not supplied via `createScope()` |
 | `InvalidBindingError` | `INVALID_BINDING` | Incomplete binding, mixing `bind`/`bindMany`, or providing a non-external token |
+| `ScopedResolutionError` | `SCOPED_RESOLUTION_ON_ROOT` | Resolving a `Scoped` binding directly from the root `Container` instead of a child `Scope` |
 | `ContainerValidationError` | `CONTAINER_VALIDATION_FAILED` | Multiple graph validation issues detected during `build()` (exposes `.issues`) |

@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { ContainerBuilder, Token } from "../../src/index.js";
+import { ContainerBuilder, ScopeFactoryToken, Token, type ScopeFactory } from "../../src/index.js";
 
 interface Repo {
   find(id: string): string;
@@ -78,5 +78,24 @@ describe("Compile-time Token & Class Constructor Type Safety", () => {
     // Extra token on zero-arg class
     // @ts-expect-error NoArgService takes 0 arguments
     builder.bind(NoArgToken).toClass(NoArgService, [TagToken]);
+  });
+
+  it("enforces compile-time types on ScopeFactoryToken, tryBind, tryBindExternal, and tryProvide", () => {
+    const builder = new ContainerBuilder();
+    builder.tryBind(UserServiceToken).toClass(UserService, [RepoToken, LoggerToken]).asScoped();
+    builder.tryBindExternal(TagToken).asScoped();
+
+    // @ts-expect-error Wrong dependency type on tryBind
+    builder.tryBind(UserServiceToken).toClass(UserService, [NumberToken, LoggerToken]);
+
+    const container = builder.build({ validateOnBuild: false });
+    expectTypeOf(container.resolve(ScopeFactoryToken)).toEqualTypeOf<ScopeFactory>();
+
+    container.createScope((s) => {
+      expectTypeOf(s.hasExternal(TagToken)).toEqualTypeOf<boolean>();
+      expectTypeOf(s.tryProvide(TagToken, "ok")).toEqualTypeOf<boolean>();
+      // @ts-expect-error NoInfer<T> rejects number for Token<string>
+      s.tryProvide(TagToken, 123);
+    });
   });
 });

@@ -4,6 +4,7 @@ import {
   BindingNotFoundError,
   DisposedScopeError,
   ExternalBindingNotProvidedError,
+  ScopedResolutionError,
 } from "../core/errors.js";
 import { Lifetime } from "../core/lifetime.js";
 import type { DependencyDescriptor, Token } from "../core/token.js";
@@ -11,6 +12,7 @@ import type { DisposeHook, ServiceResolver } from "../core/types.js";
 import {
   DisposalTracker,
   disposeResourcesLifoAsync,
+  unwindResourcesLifoSync,
   type TrackedResource,
 } from "../lifecycle/disposal-tracker.js";
 import {
@@ -30,6 +32,7 @@ import {
 } from "./interceptor.js";
 import { ResolutionContext } from "./resolution-context.js";
 import { ScopeConfigurator } from "./scope-configurator.js";
+import { ScopeFactoryToken, type ScopeFactory } from "./scope-factory.js";
 
 /**
  * Callback signature for configuring external runtime values when creating a {@link Scope}.
@@ -54,7 +57,10 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
   readonly #pending: Map<symbol, Promise<unknown>> = new Map();
   readonly #externalValues: Map<symbol, unknown>;
   readonly #disposalTracker: DisposalTracker = new DisposalTracker();
+  readonly #pendingUnwindDisposals: Set<Promise<void>> = new Set();
   readonly #storageContext: LifetimeStorageContext;
+  readonly #allowScopedOnRoot: boolean;
+  #intrinsicScopeFactory: ScopeFactory | undefined = undefined;
   #disposed: boolean = false;
 
   constructor(
@@ -62,12 +68,14 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
     interceptors: readonly ResolutionInterceptor[],
     parent: Scope | undefined,
     externalValues: ReadonlyMap<symbol, unknown>,
+    allowScopedOnRoot: boolean = false,
   ) {
     this.registry = registry;
     this.interceptors = interceptors;
     this.#parent = parent;
     this.#root = parent === undefined ? this : parent.#root;
     this.#externalValues = new Map(externalValues);
+    this.#allowScopedOnRoot = allowScopedOnRoot;
 
     const self = this;
     this.#storageContext = {
@@ -290,6 +298,12 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
       }
     }
 
+    if (this.#pendingUnwindDisposals.size > 0) {
+      const pending = Array.from(this.#pendingUnwindDisposals);
+      this.#pendingUnwindDisposals.clear();
+      await Promise.all(pending);
+    }
+
     this.#clearState();
     this.#rethrowErrors(errors);
   }
@@ -322,6 +336,9 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
   #resolveInternal<T>(token: Token<T>, context: ResolutionContext): T {
     const binding = this.registry.getPrimaryBinding(token);
     if (binding === undefined) {
+      if (token.id === ScopeFactoryToken.id) {
+        return this.#root.#getIntrinsicScopeFactory() as T;
+      }
       throw new BindingNotFoundError(token, context.path);
     }
     return this.#resolveBindingSync(binding, context);
@@ -330,6 +347,9 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
   async #resolveInternalAsync<T>(token: Token<T>, context: ResolutionContext): Promise<T> {
     const binding = this.registry.getPrimaryBinding(token);
     if (binding === undefined) {
+      if (token.id === ScopeFactoryToken.id) {
+        return this.#root.#getIntrinsicScopeFactory() as T;
+      }
       throw new BindingNotFoundError(token, context.path);
     }
     return await this.#resolveBindingAsync(binding, context);
@@ -338,6 +358,9 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
   #resolveManyInternal<T>(token: Token<T>, context: ResolutionContext): readonly T[] {
     const bindings = this.registry.getBindings(token);
     if (bindings === undefined || bindings.length === 0) {
+      if (token.id === ScopeFactoryToken.id) {
+        return Object.freeze([this.#root.#getIntrinsicScopeFactory() as T]);
+      }
       return Object.freeze([]);
     }
     const results: T[] = [];
@@ -353,6 +376,9 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
   ): Promise<readonly T[]> {
     const bindings = this.registry.getBindings(token);
     if (bindings === undefined || bindings.length === 0) {
+      if (token.id === ScopeFactoryToken.id) {
+        return Object.freeze([this.#root.#getIntrinsicScopeFactory() as T]);
+      }
       return Object.freeze([]);
     }
     const results: T[] = [];
@@ -368,6 +394,14 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
     }
 
     const nextContext = context.enter(binding);
+    if (
+      this.#parent === undefined &&
+      !this.#allowScopedOnRoot &&
+      binding.lifetime === Lifetime.Scoped
+    ) {
+      throw new ScopedResolutionError(binding.token);
+    }
+
     const invocation: ResolutionInvocation = {
       token: binding.token,
       binding,
@@ -378,32 +412,66 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
     return runSyncInterceptors(this.interceptors, invocation, () => {
       // Undecorated aliases delegate directly without duplicating cache or disposal
       if (binding.provider.kind === "alias" && binding.decoratorCount === 0) {
-        return binding.provider.create(
-          this.#createProviderContext(this, binding, nextContext, []),
-        );
+        const constructionState = { active: true };
+        try {
+          return binding.provider.create(
+            this.#createProviderContext(this, binding, nextContext, [], constructionState),
+          );
+        } finally {
+          constructionState.active = false;
+        }
       }
 
       // Undecorated external bindings resolve directly from scope/ancestor external map
       if (binding.isExternal && binding.decoratorCount === 0) {
-        return binding.provider.create(
-          this.#createProviderContext(this, binding, nextContext, []),
-        );
+        const constructionState = { active: true };
+        try {
+          return binding.provider.create(
+            this.#createProviderContext(this, binding, nextContext, [], constructionState),
+          );
+        } finally {
+          constructionState.active = false;
+        }
       }
 
-      // Decorated external bindings live on the ancestor scope that provided the value
-      const targetScope = binding.isExternal
-        ? this.#findExternalOwnerScope(binding.token)
-        : binding.lifetime === Lifetime.Singleton
-          ? this.#root
+      // Scoped bindings (including decorated bindExternal().asScoped()) always live on
+      // the resolving Scope so child scopes never share wrappers or leak Scoped/dynamic
+      // decorator dependencies across scopes (and never cache Scoped wrappers on root).
+      // Decorated bindExternal().asSingleton() lives on the external owner scope (root
+      // when configured via configureRoot).
+      const targetScope =
+        binding.lifetime === Lifetime.Singleton
+          ? binding.isExternal
+            ? this.#findExternalOwnerScope(binding.token)
+            : this.#root
           : this;
 
       const manager = LIFETIME_MANAGERS[binding.lifetime];
       return manager.resolve(binding, targetScope.#storageContext, () => {
         const trackedResources: TrackedResource[] = [];
-        const instance = binding.provider.create(
-          this.#createProviderContext(targetScope, binding, nextContext, trackedResources),
-        );
-        return { instance, trackedResources };
+        const constructionState = { active: true };
+        try {
+          const instance = binding.provider.create(
+            this.#createProviderContext(
+              targetScope,
+              binding,
+              nextContext,
+              trackedResources,
+              constructionState,
+            ),
+          );
+          return { instance, trackedResources };
+        } catch (error: unknown) {
+          if (trackedResources.length > 0) {
+            const pending = unwindResourcesLifoSync(trackedResources);
+            if (pending !== undefined) {
+              targetScope.#trackPendingUnwind(pending);
+            }
+          }
+          throw error;
+        } finally {
+          constructionState.active = false;
+        }
       });
     });
   }
@@ -413,6 +481,14 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
     context: ResolutionContext,
   ): Promise<T> {
     const nextContext = context.enter(binding);
+    if (
+      this.#parent === undefined &&
+      !this.#allowScopedOnRoot &&
+      binding.lifetime === Lifetime.Scoped
+    ) {
+      throw new ScopedResolutionError(binding.token);
+    }
+
     const invocation: ResolutionInvocation = {
       token: binding.token,
       binding,
@@ -422,21 +498,32 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
 
     return await runAsyncInterceptors(this.interceptors, invocation, async () => {
       if (binding.provider.kind === "alias" && binding.decoratorCount === 0) {
-        return await binding.provider.createAsync(
-          this.#createProviderContext(this, binding, nextContext, []),
-        );
+        const constructionState = { active: true };
+        try {
+          return await binding.provider.createAsync(
+            this.#createProviderContext(this, binding, nextContext, [], constructionState),
+          );
+        } finally {
+          constructionState.active = false;
+        }
       }
 
       if (binding.isExternal && binding.decoratorCount === 0) {
-        return await binding.provider.createAsync(
-          this.#createProviderContext(this, binding, nextContext, []),
-        );
+        const constructionState = { active: true };
+        try {
+          return await binding.provider.createAsync(
+            this.#createProviderContext(this, binding, nextContext, [], constructionState),
+          );
+        } finally {
+          constructionState.active = false;
+        }
       }
 
-      const targetScope = binding.isExternal
-        ? this.#findExternalOwnerScope(binding.token)
-        : binding.lifetime === Lifetime.Singleton
-          ? this.#root
+      const targetScope =
+        binding.lifetime === Lifetime.Singleton
+          ? binding.isExternal
+            ? this.#findExternalOwnerScope(binding.token)
+            : this.#root
           : this;
 
       const manager = LIFETIME_MANAGERS[binding.lifetime];
@@ -445,9 +532,16 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
         targetScope.#storageContext,
         async (): Promise<AsyncCreationResult<T>> => {
           const trackedResources: TrackedResource[] = [];
+          const constructionState = { active: true };
           try {
             const instance = await binding.provider.createAsync(
-              this.#createProviderContext(targetScope, binding, nextContext, trackedResources),
+              this.#createProviderContext(
+                targetScope,
+                binding,
+                nextContext,
+                trackedResources,
+                constructionState,
+              ),
             );
             return { instance, trackedResources };
           } catch (error: unknown) {
@@ -459,6 +553,8 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
               }
             }
             throw error;
+          } finally {
+            constructionState.active = false;
           }
         },
       );
@@ -470,37 +566,41 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
     ownerBinding: BindingDefinition<unknown>,
     context: ResolutionContext,
     trackedResources: TrackedResource[],
+    constructionState: { active: boolean },
   ): ProviderResolutionContext {
+    const getResolverContext = (): ResolutionContext =>
+      constructionState.active ? context : context.toRetainedResolverContext();
+
     const scopedResolver: ServiceResolver = {
       resolve: <T>(token: Token<T>): T => {
         ownerScope.assertNotDisposed("resolve from");
-        return ownerScope.#resolveInternal(token, context);
+        return ownerScope.#resolveInternal(token, getResolverContext());
       },
       resolveAsync: async <T>(token: Token<T>): Promise<T> => {
         ownerScope.assertNotDisposed("resolve from");
-        return await ownerScope.#resolveInternalAsync(token, context);
+        return await ownerScope.#resolveInternalAsync(token, getResolverContext());
       },
       resolveOptional: <T>(token: Token<T>): T | undefined => {
         ownerScope.assertNotDisposed("resolve from");
         if (!ownerScope.#isResolvable(token)) {
           return undefined;
         }
-        return ownerScope.#resolveInternal(token, context);
+        return ownerScope.#resolveInternal(token, getResolverContext());
       },
       resolveOptionalAsync: async <T>(token: Token<T>): Promise<T | undefined> => {
         ownerScope.assertNotDisposed("resolve from");
         if (!ownerScope.#isResolvable(token)) {
           return undefined;
         }
-        return await ownerScope.#resolveInternalAsync(token, context);
+        return await ownerScope.#resolveInternalAsync(token, getResolverContext());
       },
       resolveMany: <T>(token: Token<T>): readonly T[] => {
         ownerScope.assertNotDisposed("resolve from");
-        return ownerScope.#resolveManyInternal(token, context);
+        return ownerScope.#resolveManyInternal(token, getResolverContext());
       },
       resolveManyAsync: async <T>(token: Token<T>): Promise<readonly T[]> => {
         ownerScope.assertNotDisposed("resolve from");
-        return await ownerScope.#resolveManyInternalAsync(token, context);
+        return await ownerScope.#resolveManyInternalAsync(token, getResolverContext());
       },
       has: (token: Token<unknown>): boolean => ownerScope.has(token),
     };
@@ -515,6 +615,7 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
       resolveAliasAsync: async <T>(target: Token<T>): Promise<T> =>
         await ownerScope.#resolveInternalAsync(target, context),
       resolveExternal: <T>(token: Token<T>): T => ownerScope.#lookupExternalValue(token),
+      getScopeFactory: (): ScopeFactory => ownerScope.#root.#getIntrinsicScopeFactory(),
       trackInnerOwned: (instance: unknown): void => {
         if (ownerBinding.ownedByContainer) {
           trackedResources.push({ instance, hook: ownerBinding.disposeHook });
@@ -620,6 +721,9 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
   }
 
   #isResolvable(token: Token<unknown>): boolean {
+    if (token.id === ScopeFactoryToken.id && !this.registry.has(token)) {
+      return true;
+    }
     if (!this.registry.has(token)) {
       return false;
     }
@@ -627,6 +731,22 @@ export class Scope implements ServiceResolver, Disposable, AsyncDisposable {
       return this.#hasExternalValue(token);
     }
     return true;
+  }
+
+  #getIntrinsicScopeFactory(): ScopeFactory {
+    if (this.#intrinsicScopeFactory === undefined) {
+      this.#intrinsicScopeFactory = Object.freeze({
+        createScope: (configure?: ScopeConfigureCallback): Scope => this.createScope(configure),
+      });
+    }
+    return this.#intrinsicScopeFactory;
+  }
+
+  #trackPendingUnwind(promise: Promise<void>): void {
+    this.#pendingUnwindDisposals.add(promise);
+    void promise.finally(() => {
+      this.#pendingUnwindDisposals.delete(promise);
+    });
   }
 
   #lookupExternalValue<T>(token: Token<T>): T {

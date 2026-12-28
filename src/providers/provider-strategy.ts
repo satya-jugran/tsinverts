@@ -1,5 +1,6 @@
 import type { AnyDependencyDescriptor, DependencyDescriptor, Token } from "../core/token.js";
 import type { ServiceResolver } from "../core/types.js";
+import type { ScopeFactory } from "../resolution/scope-factory.js";
 
 /**
  * Discriminator identifying the concrete {@link ProviderStrategy} kind.
@@ -25,6 +26,8 @@ export interface ProviderResolutionContext {
   resolveAlias<T>(target: Token<T>): T;
   resolveAliasAsync<T>(target: Token<T>): Promise<T>;
   resolveExternal<T>(token: Token<T>): T;
+  /** Returns the container's intrinsic root {@link ScopeFactory}. */
+  getScopeFactory(): ScopeFactory;
   /** Records the innermost provider's instance if the binding is container-owned (with its `disposeHook`). */
   trackInnerOwned(instance: unknown): void;
   /** Records a distinct decorator wrapper instance (`wrapper !== innerValue`) for LIFO disposal. */

@@ -4,6 +4,7 @@
  */
 export function isSyncDisposable(value: unknown): value is Disposable {
   return (
+    typeof Symbol.dispose === "symbol" &&
     typeof value === "object" &&
     value !== null &&
     Symbol.dispose in value &&
@@ -17,6 +18,7 @@ export function isSyncDisposable(value: unknown): value is Disposable {
  */
 export function isAsyncDisposable(value: unknown): value is AsyncDisposable {
   return (
+    typeof Symbol.asyncDispose === "symbol" &&
     typeof value === "object" &&
     value !== null &&
     Symbol.asyncDispose in value &&

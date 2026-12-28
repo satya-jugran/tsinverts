@@ -160,6 +160,22 @@ export class InvalidBindingError extends DiError {
 }
 
 /**
+ * Thrown when attempting to resolve a `Scoped` binding directly from the root
+ * {@link Container} instead of a child {@link Scope}.
+ */
+export class ScopedResolutionError extends DiError {
+  readonly token: Token<unknown>;
+
+  constructor(token: Token<unknown>) {
+    super(
+      "SCOPED_RESOLUTION_ON_ROOT",
+      `Cannot resolve Scoped binding ${token.toString()} directly from the root Container. Create a child scope via container.createScope() instead, or pass { allowScopedOnRoot: true } to build().`,
+    );
+    this.token = token;
+  }
+}
+
+/**
  * Aggregates one or more validation issues detected during `ContainerBuilder.build()`.
  */
 export class ContainerValidationError extends DiError {
